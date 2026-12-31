@@ -16,4 +16,104 @@ jobs:
             echo "Error: index.html not found!"
             exit 1
           fi
-          ls -la index.html
+
+      - name: Create Xcode project
+        run: |
+          mkdir -p DramaStudio/Web
+          cp index.html DramaStudio/Web/index.html
+
+          cat << 'EOF' > DramaStudio/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>DramaStudio</string>
+            <key>CFBundleDisplayName</key>
+            <string>短剧工作台</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.example.dramastudio</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundleExecutable</key>
+            <string>DramaStudio</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>UILaunchStoryboardName</key>
+            <string>LaunchScreen</string>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationPortrait</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+
+          cat << 'EOF' > DramaStudio/main.swift
+          import UIKit
+          import WebKit
+
+          class ViewController: UIViewController {
+            private var webView: WKWebView!
+
+            override func viewDidLoad() {
+              super.viewDidLoad()
+              view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
+
+              let config = WKWebViewConfiguration()
+              config.websiteDataStore = .default()
+
+              webView = WKWebView(frame: view.bounds, configuration: config)
+              webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+              webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+              view.addSubview(webView)
+
+              if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web") {
+                webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+              }
+            }
+          }
+
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+
+            func application(
+              _ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+            ) -> Bool {
+              let win = UIWindow(frame: UIScreen.main.bounds)
+              win.rootViewController = ViewController()
+              win.makeKeyAndVisible()
+              self.window = win
+              return true
+            }
+          }
+          EOF
+
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          APP_DIR="Payload/DramaStudio.app"
+          mkdir -p "$APP_DIR/Web"
+
+          swiftc \
+            -sdk "$SDK_PATH" \
+            -target arm64-apple-ios15.0 \
+            -parse-as-library \
+            DramaStudio/main.swift \
+            -o "$APP_DIR/DramaStudio"
+
+          cp DramaStudio/Info.plist "$APP_DIR/Info.plist"
+          cp DramaStudio/Web/index.html "$APP_DIR/Web/index.html"
+
+          mkdir -p build_out
+          zip -r build_out/DramaStudio.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DramaStudio-ipa
+          path: build_out/DramaStudio.ipa
